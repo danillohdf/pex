@@ -923,7 +923,7 @@ async function portao(){
   for(;;){
     let perfil;
     try{ perfil = await PEX.perfilAtual(); }
-    catch(e){ $('#main').innerHTML = `<div class="auth"><div class="banner bad">Não foi possível conectar à Plataforma PEX. Verifique a internet.</div><button class="btn pri" type="button" onclick="location.reload()">Tentar de novo</button></div>`; return null; }
+    catch(e){ $('#main').innerHTML = `<div class="auth"><div class="banner bad"><div><b>Não foi possível conectar à Plataforma PEX.</b><br>Confira a internet do aparelho. Se a internet estiver funcionando, o servidor do PEX pode estar fora do ar: avise a administração.</div></div><button class="btn pri" type="button" onclick="location.reload()">Tentar de novo</button></div>`; return null; }
     if(recuperando && perfil){ telaNovaSenha(); await new Promise(r => { window.__pexSenhaOk = r; }); recuperando = false; continue; }
     if(!perfil){ telaLogin('entrar'); await new Promise(r => { window.__pexEntrou = r; }); continue; }
     if(perfil.papel === 'pendente' || perfil.papel === 'bloqueado'){ telaAguardando(perfil); await new Promise(r => { window.__pexEntrou = r; }); continue; }

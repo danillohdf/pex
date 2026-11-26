@@ -68,20 +68,29 @@
     const tabela = TABELA[nome];
     const c = {nome, tabela, rows: new Map(), meta: new Map(), subs: [], carregado: false, canal: null, t: null};
     c.emit = () => { const docs = [...c.rows.entries()].map(([id, data]) => ({id, data: () => data})); c.subs.forEach(s => { try{ s.next({docs}); }catch(e){ console.error(e); } }); };
+    // última cópia guardada no aparelho (sem internet ou servidor sem responder)
+    c.usarCache = async () => {
+      if(c.carregado) return;
+      const cache = await IDB.get('cache', tabela).catch(() => null);
+      if(c.carregado) return;
+      if(cache){ c.rows = new Map(cache.rows); c.meta = new Map(cache.meta || []); }
+      await aplicarFila(c); c.carregado = true; c.emit();
+    };
     c.recarregar = async () => {
+      if(!c.carregado && !c.tCache) c.tCache = setTimeout(() => { if(c.carregado) return; net.erro = 'O servidor do PEX não respondeu'; avisar(); c.usarCache(); }, net.erro === 'O servidor do PEX não respondeu' ? 0 : 10000);
       const all = new Map(); let from = 0; const page = 1000;
       for(;;){
         const {data, error} = await sb.from(tabela).select('id,data,atualizado_em').order('id').range(from, from + page - 1);
         if(error){
           if(ehRede(error)){ // sem internet: usa a última cópia guardada no aparelho
-            if(!c.carregado){ const cache = await IDB.get('cache', tabela).catch(() => null); if(cache){ c.rows = new Map(cache.rows); c.meta = new Map(cache.meta || []); } await aplicarFila(c); c.carregado = true; c.emit(); }
-            return;
+            await c.usarCache(); return;
           }
           c.subs.forEach(s => s.error && s.error(erro(error))); return;
         }
         data.forEach(r => { all.set(r.id, r.data || {}); c.meta.set(r.id, r.atualizado_em); });
         if(data.length < page) break; from += page;
       }
+      clearTimeout(c.tCache); if(net.erro === 'O servidor do PEX não respondeu'){ net.erro = null; avisar(); }
       c.rows = all; IDB.put('cache', tabela, {rows: [...all], meta: [...c.meta], em: Date.now()}).catch(() => {});
       await aplicarFila(c); c.carregado = true; c.emit();
     };
@@ -307,7 +316,26 @@
     .observe(document.documentElement, {childList: true, subtree: true});
 
   /* ---------- Sessão ---------- */
+  // Perfil salvo no aparelho, para abrir o app quando o servidor não responde.
+  function perfilEmCache(){
+    try{
+      const ref = (cfg.SUPABASE_URL.match(/https:\/\/([^.]+)\./) || [])[1];
+      const s = JSON.parse(localStorage.getItem('sb-' + ref + '-auth-token') || 'null');
+      const uid = s && (s.user || (s.currentSession || {}).user || {}).id;
+      return uid ? JSON.parse(localStorage.getItem('pex-perfil:' + uid) || 'null') : null;
+    }catch(e){ return null; }
+  }
+  // Se o servidor não responder em 10 s (sem internet boa ou servidor fora do ar),
+  // abre com o perfil guardado; sem perfil guardado, avisa em vez de ficar carregando.
   async function perfilAtual(){
+    const lento = new Promise(r => setTimeout(() => r('lento'), 10000));
+    const r = await Promise.race([perfilDoServidor(), lento]);
+    if(r !== 'lento') return r;
+    net.erro = 'O servidor do PEX não respondeu';
+    const p = perfilEmCache(); if(p) return p;
+    throw Object.assign(new Error('O servidor do PEX não respondeu.'), {code: 'timeout'});
+  }
+  async function perfilDoServidor(){
     const {data: {session}} = await sb.auth.getSession();
     if(!session) return null;
     const chave = 'pex-perfil:' + session.user.id;
