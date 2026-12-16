@@ -1,0 +1,38 @@
+# Visita diária ao banco do PEX (Supabase, plano gratuito).
+# O Supabase pausa projetos gratuitos depois de ~7 dias sem uso; esta consulta
+# diária mantém o banco ativo. Usa só o endereço e a chave pública que já
+# estão no config.js (a mesma que o app usa no navegador).
+# Se o banco estiver pausado ou fora do ar, a execução falha e o GitHub avisa
+# por e-mail o dono do repositório.
+name: Manter banco do PEX ativo
+
+on:
+  schedule:
+    - cron: '17 11 * * *'   # todo dia às 11:17 UTC (08:17 em Brasília)
+  workflow_dispatch:          # botão "Run workflow" para rodar na hora
+
+permissions:
+  contents: read
+
+jobs:
+  visita:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: config.js
+          sparse-checkout-cone-mode: false
+      - name: Consultar o banco
+        run: |
+          URL=$(grep -o "https://[a-z0-9]*\.supabase\.co" config.js | head -1)
+          KEY=$(grep -o "eyJ[A-Za-z0-9._-]*" config.js | head -1)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "::error::Não achei o endereço ou a chave no config.js"; exit 1; fi
+          for tentativa in 1 2 3; do
+            CODIGO=$(curl -sS -m 30 -o resposta.txt -w "%{http_code}" "$URL/rest/v1/pex_eventos?select=id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" || true)
+            echo "Tentativa $tentativa: HTTP ${CODIGO:-000}"
+            if [ "${CODIGO:-000}" -ge 200 ] && [ "${CODIGO:-000}" -lt 500 ]; then echo "Banco ativo."; exit 0; fi
+            sleep 20
+          done
+          echo "::error::O banco do PEX não respondeu (HTTP $CODIGO). Ele pode estar pausado: entre no Supabase, abra plataforma-pex e clique em Resume project."
+          exit 1
