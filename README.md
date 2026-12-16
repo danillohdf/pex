@@ -66,6 +66,9 @@ Essas regras valem no próprio banco (RLS e funções), não só nas telas.
 
 O auditor pode abrir o app, preencher e até enviar uma auditoria sem sinal. Tudo fica guardado no aparelho (inclusive as fotos) e é enviado sozinho quando a conexão volta. O indicador no topo mostra: Online, Offline, alterações pendentes, Sincronizando ou erro.
 
+## Banco pausado (plano gratuito)
+O Supabase gratuito pausa o projeto depois de ~7 dias sem uso, e o app mostra "Erro de sincronização". Para evitar isso, a tarefa `.github/workflows/manter-banco-ativo.yml` consulta o banco todo dia às 08:17 (Brasília). Se o banco já estiver pausado, ela falha e o GitHub manda e-mail: entre no Supabase, abra **plataforma-pex** e clique em **Resume project**. Para rodar na hora: GitHub › Actions › "Manter banco do PEX ativo" › Run workflow.
+
 ## Instalar no celular
 - **iPhone (Safari)**: Compartilhar › Adicionar à Tela de Início.
 - **Android (Chrome)**: menu ⋮ › Instalar app.
